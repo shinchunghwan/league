@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <title>로봇 시합 운영 시스템</title>
+    <style>
+        :root { --primary: #3498db; --accent: #e67e22; --winner-color: #e74c3c; --line-color: #bdc3c7; --bg-color: #f8f9fa; }
+        body { font-family: 'Malgun Gothic', sans-serif; background: var(--bg-color); margin: 0; padding: 20px; color: #333; }
+        .container { max-width: 1200px; margin: 0 auto; background: white; padding: 40px; border-radius: 20px; box-shadow: 0 10px 30px rgba(0,0,0,0.1); }
+        h1, h2 { text-align: center; color: #2c3e50; }
+        
+        /* 이름 입력부 */
+        .name-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 15px; margin-bottom: 30px; }
+        .name-input-group { display: flex; flex-direction: column; }
+        .name-input-group input { padding: 10px; border: 1px solid #ddd; border-radius: 6px; font-size: 14px; }
+        .shuffle-anim { transform: scale(1.05); border-color: var(--accent) !important; background: #fff5eb; transition: 0.1s; }
+
+        /* 리그전 카드 */
+        .group-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 25px; }
+        .group-card { border: 1px solid #e1e4e8; border-radius: 12px; padding: 20px; background: #fff; box-shadow: 0 4px 10px rgba(0,0,0,0.03); }
+        table { width: 100%; border-collapse: collapse; margin-bottom: 15px; }
+        th, td { padding: 12px 8px; border-bottom: 1px solid #f0f0f0; text-align: center; font-size: 0.9em; }
+        
+        /* 토너먼트 관련 */
+        #tournament-screen { display: none; margin-top: 20px; }
+        .tournament-headers { display: flex; justify-content: space-between; margin-bottom: 20px; border-bottom: 2px solid #34495e; padding-bottom: 10px; }
+        .tournament-headers h2 { width: 230px; margin: 0; font-size: 1.3em; text-align: center; }
+        .bracket-wrapper { position: relative; display: flex; justify-content: space-between; min-height: 750px; }
+        .round { display: flex; flex-direction: column; justify-content: space-around; width: 230px; z-index: 2; }
+        
+        .match-card { background: white; border: 2px solid #eee; border-radius: 10px; padding: 15px; box-shadow: 0 4px 6px rgba(0,0,0,0.05); }
+        .player-box { display: flex; align-items: center; padding: 6px 0; height: 35px; border-bottom: 1px solid #f9f9f9; }
+        .player-name { width: 100px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; text-align: left; }
+        .score-input { width: 45px; height: 28px; padding: 0 5px; text-align: center; border: 1px solid #ccc; border-radius: 4px; margin-left: auto; }
+        .win-tag { width: 30px; font-weight: bold; color: var(--winner-color); font-size: 0.85em; visibility: hidden; text-align: right; margin-left: 5px; }
+        
+        .result-panel { background: #fdfdfd; padding: 15px; border-radius: 8px; margin-top: 10px; display: none; border: 1px solid #eee; line-height: 1.8; }
+        .advancer { font-weight: bold; color: var(--winner-color); }
+        .badge { background: #eee; padding: 2px 6px; border-radius: 4px; font-size: 0.8em; margin-left: 5px; color: #666; }
+        
+        .svg-layer { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1; }
+        path { fill: none; stroke: var(--line-color); stroke-width: 2; }
+        .active-path { stroke: var(--winner-color) !important; stroke-width: 3 !important; }
+        
+        .btn { padding: 12px 24px; background: var(--primary); color: white; border: none; border-radius: 8px; cursor: pointer; font-weight: bold; width: 100%; transition: 0.3s; }
+        .btn:hover { filter: brightness(1.1); }
+
+        .modal { display: none; position: fixed; z-index: 100; left: 0; top: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.6); backdrop-filter: blur(3px); }
+        .modal-content { background: white; margin: 15% auto; padding: 30px; border-radius: 20px; width: 450px; text-align: center; box-shadow: 0 20px 50px rgba(0,0,0,0.3); }
+        .tie-btn-container { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 20px; }
+        .tie-btn { padding: 12px 25px; background: #f1f2f6; border: 2px solid #dfe4ea; cursor: pointer; border-radius: 10px; font-weight: bold; transition: 0.2s; }
+        .tie-btn:hover { background: var(--accent); color: white; border-color: var(--accent); }
+    </style>
+</head>
+<body>
+
+<div id="tieModal" class="modal">
+    <div class="modal-content">
+        <h3 id="tieMsg" style="margin-top:0;">⚠️ 순위 결정 필요</h3>
+        <p id="tieDesc" style="color:#666; font-size: 1em; font-weight: bold;"></p>
+        <div id="tieOptions" class="tie-btn-container"></div>
+    </div>
+</div>
+
+<div class="container">
+    <div id="setup-screen">
+        <h1>🎮 학생 명단 설정 (16명)</h1>
+        <div class="name-grid" id="setup-grid"></div>
+        <button class="btn" style="background:#27ae60; font-size: 1.1em;" onclick="startShuffle()">설정 완료 및 랜덤 조 배정</button>
+    </div>
+
+    <div id="league-screen" style="display:none;">
+        <h1>🏆 조별 리그전</h1>
+        <div class="group-grid" id="league-area"></div>
+        <div style="text-align: center; margin-top: 30px;">
+            <button id="go-tournament-btn" class="btn" style="display:none; width: auto; background:#8e44ad; padding: 15px 60px;" onclick="showTournament()">결선 8강 토너먼트 진출!</button>
+        </div>
+    </div>
+
+    <div id="tournament-screen">
+        <h1>🔥 최종 토너먼트</h1>
+        <div class="tournament-headers">
+            <h2>8강</h2><h2>4강</h2><h2>결승</h2><h2>우승자</h2>
+        </div>
+        <div class="bracket-wrapper" id="bracket-wrapper">
+            <svg class="svg-layer" id="svg-canvas"></svg>
+            <div class="round" id="round-8"></div>
+            <div class="round" id="round-4"></div>
+            <div class="round" id="round-2"></div>
+            <div class="round" id="round-1"></div>
+        </div>
+    </div>
+</div>
+
+<script>
+let finalNames = [];
+let groupResults = {};
+
+const setupGrid = document.getElementById('setup-grid');
+for (let i = 1; i <= 16; i++) {
+    setupGrid.innerHTML += `<div class="name-input-group"><label>번호 ${i}</label><input type="text" id="name-${i}" value="학생 ${i}"></div>`;
+}
+
+function startShuffle() {
+    const inputs = document.querySelectorAll('.name-input-group input');
+    const originalValues = Array.from(inputs).map(input => input.value.trim() || "익명");
+    let count = 0;
+    const interval = setInterval(() => {
+        inputs.forEach(input => {
+            input.classList.add('shuffle-anim');
+            input.value = originalValues[Math.floor(Math.random() * originalValues.length)];
+        });
+        count++;
+        if (count > 12) {
+            clearInterval(interval);
+            finalNames = [...originalValues].sort(() => Math.random() - 0.5);
+            document.getElementById('setup-screen').style.display = 'none';
+            document.getElementById('league-screen').style.display = 'block';
+            renderLeague();
+        }
+    }, 80);
+}
+
+function renderLeague() {
+    const area = document.getElementById('league-area');
+    area.innerHTML = '';
+    const groupLabels = ['A', 'B', 'C', 'D'];
+    const pairs = [[0,1], [2,3], [0,2], [1,3], [0,3], [1,2]];
+
+    groupLabels.forEach((label, gIdx) => {
+        let gNames = finalNames.slice(gIdx * 4, (gIdx + 1) * 4).sort();
+        let html = `<div class="group-card"><h3>${label}조 리그</h3><table>`;
+        pairs.forEach((p, pIdx) => {
+            html += `<tr><td>${gNames[p[0]]} vs ${gNames[p[1]]}</td>
+                <td><input type="number" class="score-input g${gIdx}-p${pIdx}-1"> : 
+                <input type="number" class="score-input g${gIdx}-p${pIdx}-2"></td></tr>`;
+        });
+        html += `</table><button class="btn" onclick="calcGroup(${gIdx})">결과 확인</button><div id="res-${gIdx}" class="result-panel"></div></div>`;
+        area.innerHTML += html;
+    });
+}
+
+function calcGroup(gIdx) {
+    let gNames = finalNames.slice(gIdx * 4, (gIdx + 1) * 4).sort();
+    const stats = {};
+    const headToHead = {};
+    gNames.forEach(n => {
+        stats[n] = { pts: 0, score: 0 };
+        headToHead[n] = {};
+    });
+
+    const pairs = [[0,1], [2,3], [0,2], [1,3], [0,3], [1,2]];
+    pairs.forEach((p, pIdx) => {
+        const p1 = gNames[p[0]], p2 = gNames[p[1]];
+        const s1 = parseInt(document.querySelector(`.g${gIdx}-p${pIdx}-1`).value) || 0;
+        const s2 = parseInt(document.querySelector(`.g${gIdx}-p${pIdx}-2`).value) || 0;
+        stats[p1].score += s1; stats[p2].score += s2;
+        if (s1 > s2) { stats[p1].pts += 3; headToHead[p1][p2] = 'win'; headToHead[p2][p1] = 'loss'; }
+        else if (s2 > s1) { stats[p2].pts += 3; headToHead[p2][p1] = 'win'; headToHead[p1][p2] = 'loss'; }
+        else { stats[p1].pts += 1; stats[p2].pts += 1; headToHead[p1][p2] = 'draw'; headToHead[p2][p1] = 'draw'; }
+    });
+
+    const sorted = [...gNames].sort((a, b) => {
+        if (stats[b].pts !== stats[a].pts) return stats[b].pts - stats[a].pts;
+        if (stats[b].score !== stats[a].score) return stats[b].score - stats[a].score;
+        return 0;
+    });
+
+    // 동률 판정 로직: 승점과 득점이 모두 같으면 무조건 동점 그룹으로 묶음
+    let tieGroup = [];
+    if (stats[sorted[0]].pts === stats[sorted[1]].pts && stats[sorted[0]].score === stats[sorted[1]].score) {
+        tieGroup.push(sorted[0], sorted[1]);
+        if (stats[sorted[2]].pts === stats[sorted[1]].pts && stats[sorted[2]].score === stats[sorted[1]].score) {
+            tieGroup.push(sorted[2]);
+            if (stats[sorted[3]].pts === stats[sorted[2]].pts && stats[sorted[3]].score === stats[sorted[2]].score) {
+                tieGroup.push(sorted[3]);
+            }
+        }
+    } else if (stats[sorted[1]].pts === stats[sorted[2]].pts && stats[sorted[1]].score === stats[sorted[2]].score) {
+        tieGroup.push(sorted[1], sorted[2]);
+        if (stats[sorted[3]].pts === stats[sorted[2]].pts && stats[sorted[3]].score === stats[sorted[2]].score) {
+            tieGroup.push(sorted[3]);
+        }
+    }
+
+    if (tieGroup.length >= 2) {
+        openTieModal(gIdx, [...new Set(tieGroup)], sorted, stats, []);
+    } else {
+        finalizeGroup(gIdx, sorted, stats);
+    }
+}
+
+function openTieModal(gIdx, tiePlayers, sorted, stats, selectedAlready) {
+    const modal = document.getElementById('tieModal');
+    const options = document.getElementById('tieOptions');
+    const desc = document.getElementById('tieDesc');
+    modal.style.display = 'block';
+    options.innerHTML = '';
+    
+    // 4명 동률일 때만 2명 뽑기, 그 외(2명, 3명 동률)는 1명만 뽑으면 순위가 정해짐
+    const needsTwo = (tiePlayers.length === 4 && selectedAlready.length === 0);
+    desc.innerText = needsTwo ? `전원 동점입니다. 1위 진출자를 선택하세요.` : `동점자 중 상위 순위자를 선택해 주세요.`;
+
+    tiePlayers.forEach(p => {
+        if (selectedAlready.includes(p)) return;
+        const btn = document.createElement('button');
+        btn.className = 'tie-btn';
+        btn.innerText = p;
+        btn.onclick = () => {
+            if (needsTwo) {
+                openTieModal(gIdx, tiePlayers, sorted, stats, [p]);
+            } else {
+                modal.style.display = 'none';
+                let newSorted = [...sorted];
+                if (selectedAlready.length > 0) { // 4명 동점 중 두번째 선택
+                    const p1 = selectedAlready[0], p2 = p;
+                    const others = sorted.filter(n => n !== p1 && n !== p2);
+                    newSorted = [p1, p2, ...others];
+                } else { // 2명 혹은 3명 동점 중 선택
+                    const winner = p;
+                    const others = sorted.filter(n => n !== winner);
+                    const insertIdx = sorted.indexOf(tiePlayers[0]);
+                    others.splice(insertIdx, 0, winner);
+                    newSorted = others;
+                }
+                finalizeGroup(gIdx, newSorted, stats);
+            }
+        };
+        options.appendChild(btn);
+    });
+}
+
+function finalizeGroup(gIdx, sorted, stats) {
+    groupResults[gIdx] = [sorted[0], sorted[1]];
+    const resBox = document.getElementById(`res-${gIdx}`);
+    resBox.style.display = 'block';
+    resBox.innerHTML = `<strong>📊 조별 최종 순위</strong><br>` + sorted.map((name, i) => {
+        return `<span class="${i < 2 ? 'advancer' : ''}">${i+1}위: ${name} <span class="badge">${stats[name].pts}점/${stats[name].score}점</span></span>`;
+    }).join('<br>');
+    
+    if (Object.keys(groupResults).length === 4) document.getElementById('go-tournament-btn').style.display = 'inline-block';
+}
+
+function showTournament() {
+    document.getElementById('league-screen').style.display = 'none';
+    document.getElementById('tournament-screen').style.display = 'block';
+    const r8 = [[groupResults[0][0], groupResults[1][1]], [groupResults[2][0], groupResults[3][1]], [groupResults[1][0], groupResults[0][1]], [groupResults[3][0], groupResults[2][1]]];
+    document.getElementById('round-8').innerHTML = r8.map((m, i) => `<div class="match-card" id="m8-${i}"><div class="player-box" id="m8-${i}-p0"><span class="player-name">${m[0]}</span><input type="number" class="score-input" oninput="match(8,${i})"><span class="win-tag">승</span></div><div class="player-box" id="m8-${i}-p1"><span class="player-name">${m[1]}</span><input type="number" class="score-input" oninput="match(8,${i})"><span class="win-tag">승</span></div></div>`).join('');
+    document.getElementById('round-4').innerHTML = [0,1].map(i => `<div class="match-card" id="m4-${i}"><div class="player-box" id="m4-${i}-p0"><span class="player-name">-</span><input type="number" class="score-input" disabled></div><div class="player-box" id="m4-${i}-p1"><span class="player-name">-</span><input type="number" class="score-input" disabled></div></div>`).join('');
+    document.getElementById('round-2').innerHTML = `<div class="match-card" id="m2-0"><div class="player-box" id="m2-0-p0"><span class="player-name">-</span><input type="number" class="score-input" disabled></div><div class="player-box" id="m2-0-p1"><span class="player-name">-</span><input type="number" class="score-input" disabled></div></div>`;
+    document.getElementById('round-1').innerHTML = `<div id="winner-box" class="match-card" style="text-align:center; height:60px; display:flex; align-items:center; justify-content:center; font-size:1.2em; border:2px solid var(--accent); font-weight:bold;">우승자 대기중</div>`;
+    setTimeout(drawLines, 100);
+}
+
+function match(r, idx) {
+    const card = document.getElementById(`m${r}-${idx}`);
+    const inputs = card.querySelectorAll('input'), boxes = card.querySelectorAll('.player-box');
+    const s0 = parseInt(inputs[0].value), s1 = parseInt(inputs[1].value);
+    
+    boxes.forEach(b => { b.querySelector('.win-tag').style.visibility = 'hidden'; b.style.color = '#333'; });
+
+    if (isNaN(s0) || isNaN(s1) || s0 === s1) { drawLines(); return; }
+
+    const winIdx = s0 > s1 ? 0 : 1;
+    boxes[winIdx].querySelector('.win-tag').style.visibility = 'visible';
+    boxes[winIdx].style.color = 'var(--winner-color)';
+    const winner = boxes[winIdx].querySelector('.player-name').innerText;
+
+    if (r === 8) next(4, Math.floor(idx/2), idx%2, winner);
+    else if (r === 4) next(2, 0, idx, winner);
+    else if (r === 2) document.getElementById('winner-box').innerHTML = `🎊 <b>${winner}</b> 🎊`;
+    
+    drawLines();
+}
+
+function next(r, m, p, name) {
+    const target = document.getElementById(`m${r}-${m}-p${p}`);
+    target.innerHTML = `<span class="player-name">${name}</span><input type="number" class="score-input" oninput="match(${r},${m})"><span class="win-tag">승</span>`;
+}
+
+function drawLines() {
+    const svg = document.getElementById('svg-canvas');
+    svg.innerHTML = '';
+    const wrapper = document.getElementById('bracket-wrapper').getBoundingClientRect();
+    
+    const drawLine = (startEl, endEl) => {
+        if (!startEl || !endEl) return;
+        const r1 = startEl.getBoundingClientRect(), r2 = endEl.getBoundingClientRect();
+        const x1 = r1.right - wrapper.left, y1 = r1.top + r1.height/2 - wrapper.top;
+        const x2 = r2.left - wrapper.left, y2 = r2.top + r2.height/2 - wrapper.top;
+        
+        const active = Array.from(startEl.querySelectorAll('.win-tag')).some(t => t.style.visibility === 'visible');
+        const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+        path.setAttribute("d", `M ${x1} ${y1} H ${(x1+x2)/2} V ${y2} H ${x2}`);
+        if (active) path.classList.add('active-path');
+        svg.appendChild(path);
+    };
+
+    for(let i=0; i<4; i++) drawLine(document.getElementById(`m8-${i}`), document.getElementById(`m4-${Math.floor(i/2)}`));
+    for(let i=0; i<2; i++) drawLine(document.getElementById(`m4-${i}`), document.getElementById(`m2-0`));
+    drawLine(document.getElementById(`m2-0`), document.getElementById('winner-box'));
+}
+window.onresize = drawLines;
+</script>
+</body>
+</html>
