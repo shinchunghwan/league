@@ -129,7 +129,14 @@ function renderLeague() {
 
     groupLabels.forEach((label, gIdx) => {
         let gNames = finalNames.slice(gIdx * 4, (gIdx + 1) * 4).sort();
-        let html = `<div class="group-card"><h3>${label}조 리그</h3><table>`;
+    let html = `<div class="group-card">
+    <h3>
+        ${label}조 리그
+        <span style="font-size:1em; color:#666; font-weight:normal; margin-left:10px;">
+            (👥 ${gNames.join(', ')})
+        </span>
+    </h3>
+    <table>`;
         pairs.forEach((p, pIdx) => {
             html += `<tr><td>${gNames[p[0]]} vs ${gNames[p[1]]}</td>
                 <td><input type="number" class="score-input g${gIdx}-p${pIdx}-1"> : 
